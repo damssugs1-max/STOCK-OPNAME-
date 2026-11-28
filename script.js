@@ -9,11 +9,22 @@ const CAT = { ok:['Sesuai','#16a34a'], nf:['Belum Ditemukan','#f59e0b'], rl:['Pi
 const cat = r => r.status === 'Belum Opname' ? 'nf' : /^(Rusak|Hilang)/.test(r.kondisi) ? 'dm' : r.status === 'Lokasi Berbeda' ? 'rl' : 'ok';
 const badge = r => { const c = cat(r); return `<span class="badge s-${c}">${CAT[c][0]}</span>`; };
 
+/* ====== KONFIGURASI KONEKSI ======
+   Mode LANGSUNG (disarankan, tidak butuh folder api/): isi API_URL dengan URL Apps Script yang berakhiran /exec
+   Mode PROXY: biarkan API_URL kosong (butuh api/proxy.js + variabel APPS_SCRIPT_URL di Vercel) */
+const API_URL = '';      // contoh: 'https://script.google.com/macros/s/AKfycb.../exec'
+const API_KEY = '';      // samakan dengan API_KEY di Code.gs (kosongkan jika tidak dipakai)
+
 async function api(fn, ...args){
-  const r = await fetch('/api/proxy', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({fn, args})});
+  const direct = !!API_URL;
+  // Mode langsung memakai text/plain agar browser tidak mengirim preflight (Apps Script tidak mendukung OPTIONS)
+  const r = await fetch(direct ? API_URL : '/api/proxy', direct
+    ? {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify({fn, args, key:API_KEY})}
+    : {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({fn, args})});
   const raw = await r.text(); let j;
   try { j = JSON.parse(raw); } catch(e){
-    const hint = r.status===404 ? 'File api/proxy.js tidak ada di repo GitHub (harus di folder api).'
+    const hint = direct ? 'Pastikan deployment Apps Script: Execute as = Me dan Who has access = Anyone, lalu pakai URL /exec yang terbaru.'
+      : r.status===404 ? 'File api/proxy.js tidak ada di repo GitHub (harus di folder api).'
       : (r.status===401||r.status===403) ? 'Deployment dilindungi Vercel Authentication (matikan di Settings > Deployment Protection).'
       : 'Fungsi error. Buka Vercel > Logs untuk detailnya.';
     throw new Error('API tidak merespons (HTTP ' + r.status + '). ' + hint);
